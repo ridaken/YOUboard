@@ -22,6 +22,8 @@ import com.youboard.keyboard.latin.utils.ToolbarMode
 import com.youboard.keyboard.latin.utils.getActivity
 import com.youboard.keyboard.latin.utils.getStringResourceOrName
 import com.youboard.keyboard.latin.utils.prefs
+import com.youboard.keyboard.latin.utils.NextScreenIcon
+import com.youboard.keyboard.settings.SettingsDestination
 import com.youboard.keyboard.settings.SearchSettingsScreen
 import com.youboard.keyboard.settings.Setting
 import com.youboard.keyboard.settings.SettingsActivity
@@ -47,6 +49,7 @@ fun ToolbarScreen(
         || !prefs.getBoolean(Settings.PREF_TOOLBAR_HIDING_GLOBAL, Defaults.PREF_TOOLBAR_HIDING_GLOBAL)
     val items = listOf(
         Settings.PREF_TOOLBAR_MODE,
+        SettingsDestination.EmailAddresses,
         if (toolbarMode == ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_HIDING_GLOBAL else null,
         if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE else null,
         when (toolbarMode) {
@@ -73,6 +76,11 @@ fun ToolbarScreen(
 }
 
 fun createToolbarSettings(context: Context) = listOf(
+    Setting(context, SettingsDestination.EmailAddresses, R.string.email_addresses) {
+        Preference(name = it.title, onClick = {
+            SettingsDestination.navigateTo(SettingsDestination.EmailAddresses)
+        }) { NextScreenIcon() }
+    },
     Setting(context, Settings.PREF_TOOLBAR_MODE, R.string.toolbar_mode) { setting ->
         val ctx = LocalContext.current
         val items =

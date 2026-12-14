@@ -157,6 +157,7 @@ public class LatinIME extends InputMethodService implements
     private InsetsOutlineProvider mInsetsUpdater;
     private SuggestionStripView mSuggestionStripView;
     private boolean mAlwaysReplaceStripVisible;
+    private final EmailInsertUi mEmails = new EmailInsertUi(this);
 
     private RichInputMethodManager mRichImm;
     final KeyboardSwitcher mKeyboardSwitcher;
@@ -817,6 +818,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        mEmails.reset();
         invalidateEditorRecovery();
         Diagnostics.record(new DiagnosticEvent.Lifecycle(DiagnosticReason.IME_DESTROY));
         mKeyboardEnvironmentHandler.removeCallbacksAndMessages(null);
@@ -917,6 +919,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
+        mEmails.reset();
         invalidateEditorRecovery();
         Diagnostics.inputStarted();
         recordInputCallback(InputCallback.START, CallbackStage.RECEIVED, restarting, false, editorInfo);
@@ -934,6 +937,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInputView(final boolean finishingInput) {
+        mEmails.reset();
         invalidateEditorRecovery();
         recordInputCallback(InputCallback.VIEW_FINISH, CallbackStage.RECEIVED, false, finishingInput, getCurrentInputEditorInfo());
         if (foldableObserver != null) foldableObserver.onInputViewHidden();
@@ -946,6 +950,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        mEmails.reset();
         invalidateEditorRecovery();
         recordInputCallback(InputCallback.FINISH, CallbackStage.RECEIVED, false, true, getCurrentInputEditorInfo());
         if (foldableObserver != null) foldableObserver.onInputViewHidden();
@@ -1160,11 +1165,12 @@ public class LatinIME extends InputMethodService implements
                         SplitKeyboardSettings.key(currentSettingsValues.mDisplayOrientation == Configuration.ORIENTATION_LANDSCAPE,
                                 FoldableUtils.INSTANCE.isFolded()))), environment.getGeneration());
         }
+        mEmails.start();
         // Set neutral suggestions and show the toolbar if the "Auto show toolbar" setting is enabled.
         if (!mHandler.hasPendingResumeSuggestions()) {
             mHandler.cancelUpdateSuggestionStrip();
             setNeutralSuggestionStrip();
-            if (hasSuggestionStripView() && currentSettingsValues.mAutoShowToolbar && !tryShowClipboardSuggestion()) {
+            if (hasSuggestionStripView() && currentSettingsValues.mAutoShowToolbar && !tryShowContextualSuggestion()) {
                 mSuggestionStripView.setToolbarVisibility(true);
             }
         }
@@ -1193,6 +1199,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onWindowHidden() {
+        mEmails.reset();
         invalidateEditorRecovery();
         recordInputCallback(InputCallback.HIDDEN, CallbackStage.APPLIED, false, false, getCurrentInputEditorInfo());
         if (foldableObserver != null) foldableObserver.onInputViewHidden();
@@ -1510,6 +1517,7 @@ public class LatinIME extends InputMethodService implements
         // Without this function the inline autofill suggestions will not be visible
         mHandler.cancelResumeSuggestions();
 
+        mEmails.clearSuggestions();
         mSuggestionStripView.setExternalSuggestionView(inlineSuggestionView, true);
 
         return true;
@@ -1608,12 +1616,33 @@ public class LatinIME extends InputMethodService implements
         mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
     }
 
+    public void showEmailPicker() {
+        if (mInputView != null) mEmails.showPicker(mInputView.getWindowToken());
+    }
+
+    public void clearEmailSuggestions() {
+        mEmails.clearSuggestions();
+    }
+
+    void manageEmails() {
+        launchSettings(true);
+    }
+
+    void insertQuickText(String text) {
+        onTextInput(text, true);
+    }
+
     public void onTextInput(@Nullable String rawText) {
+        onTextInput(rawText, false);
+    }
+
+    private void onTextInput(@Nullable String rawText, boolean literal) {
+        mEmails.clearSuggestions();
         if (rawText == null) return;
         // TODO: have the keyboard pass the correct key code when we need it.
         Event event = Event.createSoftwareTextEvent(rawText, KeyCode.MULTIPLE_CODE_POINTS, null);
         InputTransaction completeInputTransaction = mInputLogic.onTextInput(mSettings.getCurrent(),
-            event, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
+            event, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler, literal);
         updateStateAfterInputTransaction(completeInputTransaction);
         mInputLogic.restartSuggestionsOnWordTouchedByCursor(mSettings.getCurrent(), mKeyboardSwitcher.getCurrentKeyboardScript());
         mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
@@ -1750,12 +1779,10 @@ public class LatinIME extends InputMethodService implements
         updateStateAfterInputTransaction(completeInputTransaction);
     }
 
-    /**
-     *  Checks if a recent clipboard suggestion is available. If available, it is set in suggestion strip.
-     *  returns whether a clipboard suggestion has been set.
-     */
-    public boolean tryShowClipboardSuggestion() {
+    /** Show saved email choices first, then fall back to a recent clipboard suggestion. */
+    public boolean tryShowContextualSuggestion() {
         if (!hasSuggestionStripView()) return false;
+        if (mEmails.tryShow(mSuggestionStripView)) return true;
         View clipboardView = mClipboardHistoryManager.getClipboardSuggestionView(getCurrentInputEditorInfo(), mSuggestionStripView);
         if (clipboardView != null) {
             mSuggestionStripView.setExternalSuggestionView(clipboardView, false);
@@ -1764,7 +1791,7 @@ public class LatinIME extends InputMethodService implements
         return false;
     }
 
-    // This will first try showing a clipboard suggestion. On success, the toolbar will be hidden
+    // First try saved emails or a clipboard suggestion. On success, the toolbar will be hidden
     // if the "Auto hide toolbar" is enabled. Otherwise, an empty suggestion strip (if prediction
     // is enabled) or punctuation suggestions (if it's disabled) will be set.
     // Then, the toolbar will be shown automatically if the relevant setting is enabled
@@ -1778,8 +1805,8 @@ public class LatinIME extends InputMethodService implements
         }
         setAlwaysReplaceStripVisible(false);
         final SettingsValues currentSettings = mSettings.getCurrent();
-        if (tryShowClipboardSuggestion()) {
-            // clipboard suggestion has been set
+        if (tryShowContextualSuggestion()) {
+            // A contextual suggestion has been set.
             if (hasSuggestionStripView() && currentSettings.mAutoHideToolbar)
                 mSuggestionStripView.setToolbarVisibility(false);
             return;
@@ -1938,6 +1965,10 @@ public class LatinIME extends InputMethodService implements
     }
 
     void launchSettings() {
+        launchSettings(false);
+    }
+
+    private void launchSettings(boolean manageEmails) {
         mInputLogic.commitTyped(mSettings.getCurrent(), LastComposedWord.NOT_A_SEPARATOR);
         requestHideSelf(0);
         final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
@@ -1946,6 +1977,7 @@ public class LatinIME extends InputMethodService implements
         }
         final Intent intent = new Intent();
         intent.setClass(LatinIME.this, SettingsActivity2.class);
+        if (manageEmails) intent.putExtra(com.youboard.keyboard.settings.SettingsDestination.EmailAddresses, true);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP);
