@@ -87,6 +87,9 @@ fun SettingsNavHost(
         composable(SettingsDestination.TextCorrection) {
             TextCorrectionScreen(onClickBack = ::goBack)
         }
+        composable(SettingsDestination.EmailAddresses) {
+            com.youboard.keyboard.settings.screens.EmailAddressesScreen(onClickBack = ::goBack)
+        }
         composable(SettingsDestination.AlwaysReplace) {
             com.youboard.keyboard.settings.screens.AlwaysReplaceScreen(onClickBack = ::goBack)
         }
@@ -151,6 +154,7 @@ object SettingsDestination {
     const val Settings = "settings"
     const val About = "about"
     const val TextCorrection = "text_correction"
+    const val EmailAddresses = "email_addresses"
     const val AlwaysReplace = "always_replace"
     const val Preferences = "preferences"
     const val Toolbar = "toolbar"

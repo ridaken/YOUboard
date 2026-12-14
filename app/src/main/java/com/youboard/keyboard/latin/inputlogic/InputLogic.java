@@ -275,7 +275,8 @@ public final class InputLogic {
      * @param event the input event containing the data.
      * @return the complete transaction object
      */
-    public InputTransaction onTextInput(SettingsValues settingsValues, Event event, CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
+    public InputTransaction onTextInput(SettingsValues settingsValues, Event event,
+            CapsMode keyboardCapsMode, LatinIME.UIHandler handler, boolean literal) {
         // Clipboard, multi-character keys and external text are not fresh typing.
         mAlwaysReplaceSession.reset();
         String rawText = event.getTextToCommit().toString();
@@ -285,7 +286,12 @@ public final class InputLogic {
         mConnection.beginBatchEdit();
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
             BackgroundGatheringCache.INSTANCE.onEditSelection(mConnection.getSelectedText(0), mConnection.getTextBeforeCursor(40, 0), mConnection.getTextAfterCursor(40, 0));
-        if (mWordComposer.isComposingWord()) {
+        if (literal) {
+            // Insert at the actual cursor, without correcting the preceding word or adding a space.
+            mConnection.finishComposingText();
+            resetComposingState(true);
+            mSpaceState = SpaceState.NONE;
+        } else if (mWordComposer.isComposingWord()) {
             if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
                 if (GestureDataGatheringKt.useBackgroundGathering)
                     BackgroundGatheringCache.INSTANCE.onEditWord(mWordComposer.getTypedWord());
@@ -302,7 +308,7 @@ public final class InputLogic {
             resetComposingState(true /* alsoResetLastComposedWord */);
         }
         handler.postUpdateSuggestionStrip(SuggestedWords.INPUT_STYLE_TYPING);
-        final String text = performSpecificTldProcessingOnTextInput(rawText);
+        final String text = literal ? rawText : performSpecificTldProcessingOnTextInput(rawText);
         if (SpaceState.PHANTOM == mSpaceState) {
             insertAutomaticSpaceIfOptionsAndTextAllow(settingsValues);
         }
@@ -1942,9 +1948,9 @@ public final class InputLogic {
         final SuggestedWords suggestedWords = holder.get(null,
                 Constants.GET_SUGGESTED_WORDS_TIMEOUT);
         if (suggestedWords != null) {
-            // Prefer clipboard suggestions (if available and setting is enabled) over beginning of sentence predictions.
+            // Prefer contextual suggestions (if available and setting is enabled) over beginning of sentence predictions.
             if (!(suggestedWords.mInputStyle == SuggestedWords.INPUT_STYLE_BEGINNING_OF_SENTENCE_PREDICTION
-                    && mLatinIME.tryShowClipboardSuggestion())) {
+                    && mLatinIME.tryShowContextualSuggestion())) {
                 mSuggestionStripViewAccessor.setSuggestions(suggestedWords);
             }
             if (!suggestedWords.isEmpty() && settingsValues.mSuggestionsEnabled && isInlineEmojiSearchAction()) {

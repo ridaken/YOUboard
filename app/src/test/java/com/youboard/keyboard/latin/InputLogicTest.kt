@@ -85,6 +85,68 @@ class InputLogicTest {
         ShadowLog.stream = System.out
     }
 
+    @Test fun `quick insert preserves spelling and replaces the selection only`() {
+        val value = "Me+shopping@Example.org"
+        setText("Use old here")
+        setCursorPosition(4, 7)
+        latinIME.insertQuickText(value)
+        handleMessages()
+        assertEquals("Use $value here", text)
+        assertEquals("Use $value", textBeforeCursor)
+        checkConnectionConsistency()
+    }
+
+    @Test fun `quick insert does not autocorrect composing text or append spaces`() {
+        chainInput("ypu")
+        latinIME.insertQuickText("Me+tag@example.org")
+        handleMessages()
+        assertEquals("ypuMe+tag@example.org", text)
+        checkConnectionConsistency()
+    }
+
+    @Test fun `email strip is opt in and inserts the address behind the label`() {
+        val context = android.view.ContextThemeWrapper(latinIME,
+            com.youboard.keyboard.keyboard.KeyboardTheme.getKeyboardTheme(latinIME).mStyleId)
+        val strip = com.youboard.keyboard.latin.suggestions.SuggestionStripView(context, null)
+        strip.id = R.id.suggestion_strip_view
+        latinIME.setInputView(android.widget.FrameLayout(context).apply {
+            addView(strip)
+            addView(MainKeyboardView(context, null).apply { id = R.id.keyboard_view })
+        })
+        val value = "Me+tag@example.org"
+        val store = EmailInserts.store(latinIME)
+        store.save(listOf(QuickInsert(value, "Work")))
+        fun choice() = arrayListOf<android.view.View>().also {
+            strip.findViewsWithText(it, "Work", android.view.View.FIND_VIEWS_WITH_TEXT)
+        }.singleOrNull()
+
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        assertEquals(null, choice())
+        store.suggest = true
+        setText("")
+        assertTrue(choice()!!.performClick())
+        handleMessages()
+        assertEquals(value, text)
+        assertEquals(null, choice())
+        setText("already here")
+        assertEquals(null, choice())
+        setText("")
+        val staleChoice = checkNotNull(choice())
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        assertEquals(null, choice())
+        staleChoice.performClick()
+        assertEquals("", text)
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        assertTrue(choice() != null)
+        currentImeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        setText("")
+        assertEquals(null, choice())
+        currentImeOptions = 0
+        latinIME.prefs().edit { putBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, true) }
+        setText("")
+        assertEquals(null, choice())
+    }
+
     @Test fun inputCode() {
         input('c')
         assertEquals("c", textBeforeCursor)

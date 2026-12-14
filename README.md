@@ -52,6 +52,10 @@ Does not use internet permission, and thus is 100% offline.
 
 For [FAQ](https://github.com/HeliBorg/HeliBoard/wiki/FAQ), [hidden features](https://github.com/HeliBorg/HeliBoard/wiki/9.-Hidden-features) and more information about the app and features, please visit the [wiki](https://github.com/HeliBorg/HeliBoard/wiki)
 
+**Email addresses** are available under **Settings → Toolbar → Email addresses**. Save addresses with optional labels and use the arrows to reorder them. Tap **@** in the toolbar, then tap an address to insert it at the cursor or replace selected text. If you customized your toolbar, enable **Email addresses** in **Select toolbar keys** or **Select pinned toolbar keys**.
+
+Turn on **Suggest in empty email fields** for one-tap choices in the suggestion strip. This is off by default. It requires an app that marks the field as an email address and a toolbar mode that shows suggestions. Automatic choices stay hidden in incognito mode and password fields. Saved entries are local to this device, separate from clipboard history and excluded from backups.
+
 **Always replace** is available under **Settings → Text correction**. Add a replacement and one or more inputs, such as `ypu` and `yuo` → `you`. Rules work independently of ordinary autocorrect. The replacement uses its saved capitalization; **Respect capitalization** controls whether input casing must match exactly. Space, terminating punctuation, and keyboard actions such as Send apply a completed rule. Selecting the original text in suggestions keeps that occurrence unchanged. Rules also support phrases and decoded swipe words, and are included in settings backups. Password, number, URL/email, and app-declared no-suggestion fields are excluded; pasted and existing text are not expanded.
 
 # Contributing ❤

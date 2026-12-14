@@ -370,6 +370,19 @@
     <string name="toolbar_hiding_global">Hide clipboard and emoji toolbars too</string>
     <!-- Title of the setting to set toolbar keys -->
     <string name="toolbar_keys">Select toolbar keys</string>
+    <string name="email_addresses" tools:keep="@string/email_addresses">Email addresses</string>
+    <string name="email_address">Email address</string>
+    <string name="email_label">Label (optional)</string>
+    <string name="email_add">Add email address</string>
+    <string name="email_manage">Manage addresses</string>
+    <string name="email_auto">Suggest in empty email fields</string>
+    <string name="email_info">Use the @ toolbar key to insert an address. You can enable or pin it in Toolbar settings. Addresses stay on this device and are excluded from backups.</string>
+    <string name="email_auto_info">Show labels or addresses in the suggestion strip outside incognito mode.</string>
+    <string name="email_invalid">Enter a valid email address</string>
+    <string name="email_duplicate">This email address is already saved</string>
+    <string name="email_move_up">Move %1$s up</string>
+    <string name="email_move_down">Move %1$s down</string>
+    <string name="email_read_error">Unable to read saved addresses.</string>
     <!-- Names of the toolbar keys-->
     <string name="paste" tools:keep="@string/paste" translatable="false">@android:string/paste</string>
     <string name="copy" tools:keep="@string/copy" translatable="false">@android:string/copy</string>
