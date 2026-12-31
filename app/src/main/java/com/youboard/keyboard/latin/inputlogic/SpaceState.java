@@ -9,7 +9,7 @@ package com.youboard.keyboard.latin.inputlogic;
 /**
  * Class for managing space states.
  *
- * At any given time, the input logic is in one of five possible space states. Depending on the
+ * At any given time, the input logic is in one of several possible space states. Depending on the
  * current space state, some behavior will change; the prime example of this is the PHANTOM state,
  * in which any subsequent letter input will input a space before the letter. Read on the
  * description inside this class for each of the space states.
@@ -27,7 +27,7 @@ public class SpaceState {
     // have just been swapped. In this state, pressing backspace will undo the swap: the
     // characters will be swapped back back, and the space state will go to WEAK.
     public static final int SWAP_PUNCTUATION = 2;
-    // Weak space: a space that should be swapped only by suggestion strip punctuation. Weak
+    // Weak space: a space eligible for suggestion strip and smart punctuation. Weak
     // spaces happen when the user presses space, accepting the current suggestion (whether
     // it's an auto-correction or not). In this state, pressing a punctuation from the suggestion
     // strip inserts it before the space (while it inserts it after the space in the NONE state).
@@ -37,6 +37,10 @@ public class SpaceState {
     // Phantom spaces happen when a user chooses a word from the suggestion strip. In this state,
     // non-separators insert a space before they get inserted.
     public static final int PHANTOM = 4;
+    // A typed space while punctuation suggestions were already visible. Only direct keys can swap it.
+    public static final int TYPED = 5;
+    // Direct punctuation moved before a typed space. Backspace removes the latest mark.
+    public static final int SMART_PUNCTUATION = 6;
 
     private SpaceState() {
         // This class is not publicly instantiable.

@@ -58,6 +58,8 @@ Turn on **Suggest in empty email fields** for one-tap choices in the suggestion 
 
 **Always replace** is available under **Settings → Text correction**. Add a replacement and one or more inputs, such as `ypu` and `yuo` → `you`. Rules work independently of ordinary autocorrect. The replacement uses its saved capitalization; **Respect capitalization** controls whether input casing must match exactly. Space, terminating punctuation, and keyboard actions such as Send apply a completed rule. Selecting the original text in suggestions keeps that occurrence unchanged. Rules also support phrases and decoded swipe words, and are included in settings backups. Password, number, URL/email, and app-declared no-suggestion fields are excluded; pasted and existing text are not expanded.
 
+**Smart punctuation** is on by default under **Settings → Text correction**. If you press Space after a word and then type `!`, YOUboard moves the space after the mark. For example, `Really` followed by Space and `?!` becomes `Really?!` with a space ready for the next word. Backspace removes the last mark and keeps the corrected spelling. The feature respects language spacing rules and leaves `:` available for inline emoji search when active.
+
 # Contributing ❤
 
 ## Reporting Issues

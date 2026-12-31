@@ -106,6 +106,8 @@ public final class InputLogic {
     // TODO : make all these fields private as soon as possible.
     // Current space state of the input method. This can be any of the above constants.
     private int mSpaceState;
+    // Only meaningful in SMART_PUNCTUATION. Keep the marks so Backspace can undo a run one at a time.
+    private final StringBuilder mSmartMarks = new StringBuilder();
     // Never null
     public SuggestedWords mSuggestedWords = SuggestedWords.getEmptyInstance();
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
@@ -1350,12 +1352,16 @@ public final class InputLogic {
             mSpaceState = SpaceState.DOUBLE;
             inputTransaction.setRequiresUpdateSuggestions();
             StatsUtils.onDoubleSpacePeriod();
+        } else if (trySmartPunctuation(event, inputTransaction)) {
+            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         } else if (swapWeakSpace && trySwapSwapperAndSpace(event, inputTransaction)) {
             mSpaceState = SpaceState.SWAP_PUNCTUATION;
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         } else if (Constants.CODE_SPACE == codePoint) {
             if (!mSuggestedWords.isPunctuationSuggestions()) {
                 mSpaceState = SpaceState.WEAK;
+            } else if (settingsValues.mSmartPunctuation) {
+                mSpaceState = SpaceState.TYPED;
             }
 
             startDoubleSpacePeriodCountdown(inputTransaction);
@@ -1506,6 +1512,11 @@ public final class InputLogic {
                 // If we have mEnteredText, then we know that mHasUncommittedTypedChars == false.
                 // In addition we know that spaceState is false, and that we should not be
                 // reverting any autocorrect at this point. So we can safely return.
+                return;
+            }
+            if (!deleteWord && SpaceState.SMART_PUNCTUATION == inputTransaction.getSpaceState()
+                    && undoSmartPunctuation()) {
+                inputTransaction.setRequiresUpdateSuggestions();
                 return;
             }
             if (SpaceState.DOUBLE == inputTransaction.getSpaceState()) {
@@ -1673,11 +1684,59 @@ public final class InputLogic {
         mLatinIME.switchToNextSubtype();
     }
 
+    private boolean trySmartPunctuation(final Event event, final InputTransaction transaction) {
+        final int state = transaction.getSpaceState();
+        final int code = event.getCodePoint();
+        final SettingsValues settings = transaction.getSettingsValues();
+        if (!settings.mSmartPunctuation || event.isSuggestionStripPress()
+                || (state != SpaceState.WEAK && state != SpaceState.TYPED && state != SpaceState.SMART_PUNCTUATION)
+                || ".,!?;:".indexOf(code) < 0
+                || !settings.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
+                || settings.isUsuallyPrecededBySpace(code) || !settings.isUsuallyFollowedBySpace(code)
+                || (code == INLINE_EMOJI_SEARCH_MARKER && mEmojiDictionaryFacilitator != null)) {
+            return false;
+        }
+        final int last = codePointBeforeSmartSpace();
+        if (last == Constants.NOT_A_CODE) return false;
+        if (state == SpaceState.SMART_PUNCTUATION) {
+            if (last != mSmartMarks.charAt(mSmartMarks.length() - 1)) return false;
+        } else {
+            // Only a single space after a word qualifies. Leave indentation and repeated spaces alone.
+            if (!Character.isLetterOrDigit(last) && !settings.isWordCodePoint(last)) return false;
+            mSmartMarks.setLength(0);
+        }
+        if (!trySwapSwapperAndSpace(event, transaction)) return false;
+        mSmartMarks.appendCodePoint(code);
+        mSpaceState = SpaceState.SMART_PUNCTUATION;
+        return true;
+    }
+
+    // Check the live editor as well as the IME cache before deleting anything. Selection
+    // callbacks can arrive late, and edits in the middle of existing text should stay literal.
+    private int codePointBeforeSmartSpace() {
+        final var editor = mLatinIME.getCurrentInputConnection();
+        if (editor == null || mConnection.hasSelection()) return Constants.NOT_A_CODE;
+        final CharSequence before = editor.getTextBeforeCursor(3, 0);
+        if (before == null || before.length() < 2 || before.charAt(before.length() - 1) != ' '
+                || !mConnection.sameAsTextBeforeCursor(before)
+                || !TextUtils.equals("", editor.getTextAfterCursor(1, 0))) {
+            return Constants.NOT_A_CODE;
+        }
+        return Character.codePointBefore(before, before.length() - 1);
+    }
+
+    private boolean undoSmartPunctuation() {
+        final int last = mSmartMarks.length() - 1;
+        if (last < 0 || codePointBeforeSmartSpace() != mSmartMarks.charAt(last)) return false;
+        mConnection.deleteTextBeforeCursor(2);
+        mConnection.commitText(Constants.STRING_SPACE, 1);
+        mSmartMarks.setLength(last);
+        mSpaceState = last == 0 ? SpaceState.TYPED : SpaceState.SMART_PUNCTUATION;
+        return true;
+    }
+
     /**
      * Swap a space with a space-swapping punctuation sign.
-     * <p>
-     * This method will check that there are two characters before the cursor and that the first
-     * one is a space before it does the actual swapping.
      * @param event The event to handle.
      * @param inputTransaction The transaction in progress.
      * @return true if the swap has been performed, false if it was prevented by preliminary checks.
