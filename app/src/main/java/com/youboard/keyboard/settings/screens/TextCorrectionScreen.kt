@@ -75,6 +75,7 @@ fun TextCorrectionScreen(
         Settings.PREF_AUTO_CAP,
         R.string.settings_category_space,
         Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
+        Settings.PREF_SMART_PUNCTUATION,
         Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION,
         Settings.PREF_AUTOSPACE_AFTER_SUGGESTION,
         if (gestureEnabled) Settings.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING else null,
@@ -185,6 +186,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.use_double_space_period, R.string.use_double_space_period_summary
     ) {
         SwitchPreference(it, Defaults.PREF_KEY_USE_DOUBLE_SPACE_PERIOD)
+    },
+    Setting(context, Settings.PREF_SMART_PUNCTUATION,
+        R.string.smart_punctuation, R.string.smart_punctuation_summary
+    ) {
+        SwitchPreference(it, Defaults.PREF_SMART_PUNCTUATION)
     },
     Setting(context, Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION,
         R.string.autospace_after_punctuation, R.string.autospace_after_punctuation_summary

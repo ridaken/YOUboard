@@ -643,6 +643,160 @@ class InputLogicTest {
         assertEquals("\"this i", text)
     }
 
+    // The standard input helper assumes each key appends text without moving the space.
+    private fun typePunctuation(mark: Char, expected: String) {
+        latinIME.onEvent(Event.createSoftwareKeypressEvent(mark.code, 0, 0, 0, false))
+        handleMessages()
+        assertEquals(expected, text)
+        assertEquals(expected.length, cursor)
+        checkConnectionConsistency()
+    }
+
+    @Test fun `smart punctuation moves the typed space with or without autocorrect`() {
+        for (autocorrect in listOf(false, true)) {
+            latinIME.prefs().edit {
+                putBoolean(Settings.PREF_AUTO_CORRECTION, autocorrect)
+                putBoolean(Settings.PREF_INLINE_EMOJI_SEARCH, false)
+            }
+            currentInputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+            for (mark in ".,!?;:") {
+                setText("")
+                if (autocorrect) {
+                    chainInput("hullo")
+                    getAutocorrectedWithSpaceAfter("hello", "hullo")
+                } else {
+                    chainInput("hello ")
+                }
+                typePunctuation(mark, "hello$mark ")
+                functionalKeyPress(KeyCode.DELETE)
+                assertEquals("hello ", text)
+                typePunctuation('!', "hello! ")
+            }
+        }
+    }
+
+    @Test fun `smart punctuation clusters marks and updates sentence capitalization`() {
+        latinIME.prefs().edit {
+            putBoolean(Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION, true)
+            putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false)
+        }
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        chainInput("Really ")
+        typePunctuation('?', "Really? ")
+        typePunctuation('!', "Really?! ")
+        assertTrue(inputLogic.getCurrentAutoCapsState(settingsValues) and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("Really? ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("Really ", text)
+        typePunctuation(',', "Really, ")
+        assertEquals(0, inputLogic.getCurrentAutoCapsState(settingsValues) and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        chainInput("yes")
+        assertEquals("Really, yes", text)
+    }
+
+    @Test fun `smart punctuation leaves literal spaces and cursor edits alone`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD, false) }
+        setText("")
+        chainInput("hello  !")
+        assertEquals("hello  !", text)
+        setText("hello ")
+        input('!')
+        assertEquals("hello !", text)
+        setText("")
+        chainInput("hello ")
+        setCursorPosition(0)
+        setCursorPosition(6)
+        input('!')
+        assertEquals("hello !", text)
+        setText(" world")
+        setCursorPosition(0)
+        chainInput("hello !")
+        assertEquals("hello ! world", text)
+    }
+
+    @Test fun `smart punctuation can be disabled independently of autocorrect`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_SMART_PUNCTUATION, false) }
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("hullo")
+        getAutocorrectedWithSpaceAfter("hello", "hullo")
+        input('.')
+        assertEquals("hello .", text)
+    }
+
+    @Test fun `smart punctuation checks the editor before moving or undoing a mark`() {
+        chainInput("hello ")
+        ShadowInputMethodService.unavailableTextBeforeCursor = true
+        typePunctuation('!', "hello !")
+        ShadowInputMethodService.unavailableTextBeforeCursor = false
+
+        setText("")
+        chainInput("hello ")
+        typePunctuation('!', "hello! ")
+        // A host edit before the selection callback must fall back to a single ordinary deletion.
+        ShadowInputMethodService.text = "hello? "
+        latinIME.onEvent(Event.createSoftwareKeypressEvent(Event.NOT_A_CODE_POINT, KeyCode.DELETE,
+            0, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false))
+        handleMessages()
+        assertEquals("hello?", text)
+    }
+
+    @Test fun `smart punctuation works with punctuation suggestions already visible`() {
+        chainInput("hello")
+        inputLogic.setSuggestedWords(settingsValues.mPunctuationSuggestions)
+        input(' ')
+        typePunctuation('!', "hello! ")
+    }
+
+    @Test fun `smart punctuation preserves the suggestion strip swap and its undo`() {
+        chainInput("hello ")
+        inputLogic.setSuggestedWords(settingsValues.mPunctuationSuggestions)
+        pickSuggestion("!")
+        assertEquals("hello! ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hello !", text)
+    }
+
+    @Test fun `smart punctuation respects French spacing rules`() {
+        Settings.getInstance().loadSettings(latinIME, Locale.FRENCH, settingsValues.mInputAttributes)
+        chainInput("Bonjour !")
+        assertEquals("Bonjour !", text)
+        chainInput(" Oui ")
+        typePunctuation(',', "Bonjour ! Oui, ")
+    }
+
+    @Test fun `smart punctuation keeps the inline emoji search marker separate`() {
+        chainInput("hello ")
+        val dictionary = InputLogic::class.java.getDeclaredField("mEmojiDictionaryFacilitator")
+        dictionary.isAccessible = true
+        dictionary.set(inputLogic, SingleDictionaryFacilitator(Mockito.mock(
+            com.youboard.keyboard.latin.dictionary.Dictionary::class.java)))
+        input(':')
+        assertEquals("hello :", text)
+        assertTrue(InputLogic.isStartOfInlineEmojiSearch('s'.code, ':'.code, ' '.code, settingsValues))
+    }
+
+    @Test fun `smart punctuation skips specialized fields`() {
+        for (type in listOf(InputType.TYPE_CLASS_NUMBER,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)) {
+            currentInputType = type
+            setText("")
+            chainInput("hello !")
+            assertEquals("hello !", text)
+        }
+    }
+
+    @Test fun `smart punctuation preserves Always replace after backspace`() {
+        alwaysReplace("ypu")
+        typeAlwaysReplace("ypu ")
+        typePunctuation('!', "you! ")
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("you ", text)
+        typePunctuation('.', "you. ")
+    }
+
     @Test fun `double space results in period and space, and delete removes the period`() {
         chainInput("hello")
         input(' ')
